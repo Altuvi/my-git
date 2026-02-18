@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+
+import re, sys, math, os, shutil, json
+
+git_dir = ".mygit"
+script_name = os.path.basename(__file__)
+
+# Error checking
+if len(sys.argv[1:]) > 0:
+    print(f"usage: {script_name}", file=sys.stderr)
+    sys.exit(1)
+
+if not os.path.isdir(git_dir):
+    print(f"{script_name}: error: mygit repository directory {git_dir} not found", file=sys.stderr)
+    sys.exit(1)
+
+# Get current branch
+current_branch = ""
+with open(f"{git_dir}/config") as f:
+    data = f.read()
+    config_dict = json.loads(data)
+    current_branch = config_dict["curr_branch"]
+
+# Get branch commits file
+commit_logs_file = f"{git_dir}/branches/{current_branch}/COMMITS.txt"
+
+if os.path.isfile(commit_logs_file):
+    log_entries = []
+    with open(commit_logs_file) as f:
+        for line in f.readlines():
+            commit_num = int(line.split()[0])
+            
+            # Store commit number and line as tuple
+            log_entries.append((commit_num, line.strip()))
+
+    # Sort based on commit number only
+    log_entries.sort(key=lambda x: x[0], reverse=True)
+
+    for entry in log_entries:
+        print(entry[1]) # Print whole line

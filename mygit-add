@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+
+import re, sys, math, os, shutil, json
+
+git_dir = ".mygit"
+script_name = os.path.basename(__file__)
+
+# No parameters error
+filenames = sys.argv[1:]
+
+# Error checking
+if len(filenames) == 0:
+    print("usage: mygit-add <filenames>", file=sys.stderr)
+    sys.exit(1)
+
+if not os.path.isdir(git_dir):
+    print(f"{script_name}: error: mygit repository directory {git_dir} not found", file=sys.stderr)
+    sys.exit(1)
+
+index_dir = f"{git_dir}/index"
+
+os.makedirs(index_dir, exist_ok=True)
+
+# Iterate files
+for filename in filenames:
+    file_match = re.search(r'^[a-zA-Z0-9][a-zA-Z0-9\.\-\_]*$', filename)
+    # Check valid file name
+    if not file_match:
+        print(f"mygit-add: error: invalid filename '{filename}'", sys.stderr)  
+        sys.exit(1)
+
+    # Check file exists in cwd
+    if not os.path.exists(filename):
+        # Check if file in index:
+        if not os.path.exists(f"{index_dir}/{filename}"):
+            print(f"mygit-add: error: can not open '{filename}'", file=sys.stderr)
+            sys.exit(1)
+        else:
+            # Exists in index but not cwd, remove index file
+            os.remove(f"{index_dir}/{filename}")
+            continue
+    shutil.copy(filename, index_dir)

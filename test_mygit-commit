@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+
+import re, sys, math, os, shutil, json, filecmp
+
+git_dir = ".mygit"
+script_name = os.path.basename(__file__)
+commit_msg = ""
+a_flag = False
+
+if len(sys.argv[1:]) != 3 and len(sys.argv[1:]) != 2:
+    print(f"usage: {script_name} [-a] -m commit-message", file=sys.stderr)
+    sys.exit(1)
+
+if len(sys.argv[1:]) == 3:
+    if not (sys.argv[1] == "-a" and sys.argv[2] == "-m"):
+        print(f"usage: {script_name} [-a] -m commit-message", file=sys.stderr)
+        sys.exit(1)
+    a_flag = True
+    commit_msg = sys.argv[3]
+
+if len(sys.argv[1:]) == 2:
+    if not sys.argv[1] == "-m":
+        print(f"usage: {script_name} [-a] -m commit-message", file=sys.stderr)
+        sys.exit(1)
+    commit_msg = sys.argv[2]
+# TODO: Additional error checking
+if not os.path.isdir(git_dir):
+    print(f"{script_name}: error: mygit repository directory {git_dir} not found", file=sys.stderr)
+    sys.exit(1)
+
+# New commit number
+new_commit_num = 0
+
+# Get current branch
+current_branch = ""
+config_dict = {}
+with open(f"{git_dir}/config") as f:
+    data = f.read()
+    config_dict = json.loads(data)
+    current_branch = config_dict["curr_branch"]
+
+# Get index dir
+index_dir = f"{git_dir}/index"
+
+# Get branch head commit number
+branch_dir = f"{git_dir}/branches/{current_branch}"
+branch_head_num = ""
+with open(f"{branch_dir}/HEAD.txt") as f:
+    branch_head_num = f.read()
+# print(branch_head_num)
+
+# Get branch head commit directory
+all_commits_dir = f"{git_dir}/commits"
+os.makedirs(all_commits_dir, exist_ok=True)
+branch_commit_dir = f"{all_commits_dir}/commit-{branch_head_num}"
+
+# Check for -a flag
+if a_flag:
+    for item in os.listdir(index_dir):
+        if os.path.exists(item):
+            shutil.copy(item, index_dir)
+        else:
+            os.remove(f"{index_dir}/{item}")
+
+# Boolean check to see if files of index and branch head commit match
+index_head_match = True
+if os.path.isdir(branch_commit_dir):
+    if len(os.listdir(index_dir)) != len(os.listdir(branch_commit_dir)) - 1:
+        index_head_match = False
+
+for item in os.listdir(index_dir):
+    index_file = os.path.join(index_dir, item)
+    if os.path.exists(f"{branch_commit_dir}/{item}"):
+        head_file = os.path.join(branch_commit_dir, item)
+        if not filecmp.cmp(index_file, head_file, shallow=False):
+            index_head_match = False
+    else:
+        index_head_match = False
+
+if index_head_match:
+    print("nothing to commit")
+    sys.exit()
+
+# Check branch head commit exists in all commits directory
+if not os.path.exists(branch_commit_dir):
+    # Should be commit 0 and commit dir should not have anything
+    # Can just commit immediately
+    new_commit_num = 0
+    # Make commit-0 directory in all commits
+    commit_dir = f"{all_commits_dir}/commit-{new_commit_num}"
+    os.makedirs(commit_dir, exist_ok=True)
+
+    for item in os.listdir(index_dir):
+        index_path_file = os.path.join(index_dir, item)
+        commit_path_file = os.path.join(commit_dir, item)
+        shutil.copy2(index_path_file, commit_path_file)
+
+    # Update branch head number
+    with open(f"{branch_dir}/HEAD.txt", "w") as f:
+        f.write(str(new_commit_num))
+
+    # Update config file
+    with open(f"{git_dir}/config", "w") as f:
+        config_dict["branches"][current_branch] = new_commit_num
+        f.write(json.dumps(config_dict))
+
+    # Create commit_msg file with commit number
+    with open(f"{commit_dir}/COMMIT_LOG", 'w') as f:
+        f.write(f"{new_commit_num} {commit_msg}")
+
+    # Also create same msg in branch 
+    with open(f"{branch_dir}/COMMITS.txt", "a") as f:
+        f.write(f"{new_commit_num} {commit_msg}\n")
+
+    print(f"Committed as commit {new_commit_num}")
+    sys.exit()
+else:
+    commit_list = os.listdir(all_commits_dir)
+    new_commit_num = len(commit_list)
+    # print(new_commit_num)
+
+# Update branch commit dir
+new_branch_commit_dir = f"{all_commits_dir}/commit-{new_commit_num}"
+os.makedirs(new_branch_commit_dir)
+# print(branch_commit_dir)
+
+# Files not match so should commit here
+for item in os.listdir(index_dir):
+    index_path_file = os.path.join(index_dir, item)
+    shutil.copy(index_path_file, new_branch_commit_dir)
+
+# Create commit_msg file with commit number
+with open(f"{new_branch_commit_dir}/COMMIT_LOG", 'w') as f:
+    f.write(f"{new_commit_num} {commit_msg}")
+
+# Update branch head number
+with open(f"{branch_dir}/HEAD.txt", "w") as f:
+    f.write(str(new_commit_num))
+
+# Update config file
+with open(f"{git_dir}/config", "w") as f:
+    config_dict["branches"][current_branch] = new_commit_num
+    f.write(json.dumps(config_dict))
+
+# Also create same msg in branch 
+with open(f"{branch_dir}/COMMITS.txt", "a") as f:
+    f.write(f"{new_commit_num} {commit_msg}\n")
+
+print(f"Committed as commit {new_commit_num}")

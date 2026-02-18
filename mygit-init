@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+
+import re, sys, math, os, json
+
+git_dir = ".mygit"
+
+if len(sys.argv[1:]) != 0:
+    print("usage: mygit-init", file=sys.stderr)
+    sys.exit(1)
+
+# Check directory exists
+
+if os.path.exists(git_dir):
+    print(f"mygit-init: error: {git_dir} already exists", file=sys.stderr)
+    sys.exit(1)
+
+# Create .mygit
+os.makedirs(git_dir)
+
+# Create inner directories
+os.makedirs(f"{git_dir}/branches", exist_ok=True)
+
+# Create default branch
+default_branch = "trunk"
+os.makedirs(f"{git_dir}/branches/{default_branch}", exist_ok=True)
+
+# Create default head commit number
+with open(f"{git_dir}/branches/{default_branch}/HEAD.txt", "w") as f:
+    f.write("0")
+
+branch_data = {
+    "curr_branch": "trunk",
+    "branches": {"trunk": 0}
+}
+json_string = json.dumps(branch_data)
+
+# Create config file
+with open(f"{git_dir}/config", 'w') as file:
+    file.write(json_string)
+
+print(f"Initialized empty mygit repository in {git_dir}")
+
+
+
+
+
+ 

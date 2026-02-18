@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+
+import re, sys, math, os, shutil, json, filecmp
+
+git_dir = ".mygit"
+script_name = os.path.basename(__file__)
+
+if sys.argv[1:]:
+    print(f"usage: {script_name}")
+    sys.exit()
+
+if not os.path.isdir(git_dir):
+    print(f"{script_name}: error: mygit repository directory {git_dir} not found", file=sys.stderr)
+    sys.exit(1)
+
+# Get current branch
+current_branch = ""
+with open(f"{git_dir}/config") as f:
+    data = f.read()
+    config_dict = json.loads(data)
+    current_branch = config_dict["curr_branch"]
+
+# Get index dir
+index_dir = f"{git_dir}/index"
+
+# Get branch head commit number
+branch_dir = f"{git_dir}/branches/{current_branch}"
+branch_head_num = ""
+with open(f"{branch_dir}/HEAD.txt") as f:
+    branch_head_num = f.read()
+
+# Get branch head commit directory
+all_commits_dir = f"{git_dir}/commits"
+os.makedirs(all_commits_dir, exist_ok=True)
+branch_commit_dir = f"{all_commits_dir}/commit-{branch_head_num}"
+
+# Get cwd files
+cwd_files = set()
+for file in os.listdir("."):
+    match_mygit = re.match(r"mygit-", file)
+    if os.path.isfile(file) and not match_mygit:
+        cwd_files.add(file)
+# print(cwd_files)
+
+# Get index files
+index_files = set()
+if os.path.isdir(f"{index_dir}"):
+    for file in os.listdir(index_dir):
+        if os.path.isfile(f"{index_dir}/{file}"):
+            index_files.add(file)
+# print(index_files)
+
+# Get head files
+head_files = set()
+if os.path.isdir(f"{branch_commit_dir}"):
+    for file in os.listdir(branch_commit_dir):
+        if os.path.isfile(f"{branch_commit_dir}/{file}") and file != "COMMIT_LOG":
+            head_files.add(file)
+# print(head_files)
+
+all_files = sorted(cwd_files | index_files | head_files) # union of all sets
+# print(all_files)
+
+# CASES:
+for file in all_files:
+    index_file = f"{index_dir}/{file}"
+    head_file = f"{branch_commit_dir}/{file}"
+    # a: file in cwd, not in index and repo
+    if file in cwd_files and file not in index_files and file not in head_files:
+        print(f"{file} - untracked")
+    # b: file in index, not in cwd and repo
+    elif file not in cwd_files and file in index_files and file not in head_files:
+        print(f"{file} - added to index, file deleted")
+    # c. file in repo, not in cwd and index
+    elif file not in cwd_files and file not in index_files and file in head_files:
+        print(f"{file} - file deleted, deleted from index")
+    # d. file in cwd and index, not in repo
+    elif file in cwd_files and file in index_files and file not in head_files:
+        # Check same file
+        if filecmp.cmp(file, index_file, shallow=False):  
+            print(f"{file} - added to index")
+        else:
+            print(f"{file} - added to index, file changed")
+    # e. file in cwd and repo, not in index
+    elif file in cwd_files and file not in index_files and file in head_files:
+        print(f"{file} - deleted from index")
+    # f. file in index and repo, not in cwd
+    elif file not in cwd_files and file in index_files and file in head_files:
+        if filecmp.cmp(index_file, head_file, shallow=False):
+            print(f"{file} - file deleted")
+        else:
+            print(f"{file} - file deleted, changes staged for commit")
+    # g. file in all three
+    elif file in cwd_files and file in index_files and file in head_files:
+        # Compare files
+        same_cwd_index = filecmp.cmp(file, index_file, shallow=False)
+        same_cwd_head = filecmp.cmp(file, head_file, shallow=False)
+        same_index_head = filecmp.cmp(index_file, head_file, shallow=False)
+        if same_cwd_index and same_cwd_head and same_index_head:
+            print(f"{file} - same as repo")
+        elif same_cwd_index and not same_cwd_head and not same_index_head:
+            print(f"{file} - file changed, changes staged for commit")
+        elif not same_cwd_index and same_cwd_head and not same_index_head:
+            print(f"{file} - file changed, different changes staged for commit")
+        elif not same_cwd_index and not same_cwd_head and same_index_head:
+            print(f"{file} - file changed, changes not staged for commit")
+        elif not same_cwd_index and not same_cwd_head and not same_index_head:
+            print(f"{file} - file changed, different changes staged for commit")

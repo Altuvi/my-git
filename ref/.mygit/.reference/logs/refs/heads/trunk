@@ -1,0 +1,2 @@
+0000000000000000000000000000000000000000 15f1553f6fb40f2a6ac232ad0ff1cce1e5c63273 mygit <mygit@example.com> 1754824926 +1000	commit (initial): 0 commit-1
+15f1553f6fb40f2a6ac232ad0ff1cce1e5c63273 195556ab5a198996e899086c32e1c065299fde5b mygit <mygit@example.com> 1754824987 +1000	merge b1: Fast-forward (no commit created; -m option ignored)

@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+
+import re, sys, math, os, shutil, json, filecmp
+
+git_dir = ".mygit"
+script_name = os.path.basename(__file__)
+
+# Error checking
+if len(sys.argv[1:]) > 2:
+    print(f"usage: {script_name} [-d] <branch>")
+    sys.exit()
+
+if not os.path.isdir(git_dir):
+    print(f"{script_name}: error: mygit repository directory {git_dir} not found", file=sys.stderr)
+    sys.exit(1)
+
+d_flag = False
+branch_name = ""
+
+if len(sys.argv[1:]) == 2:
+    if sys.argv[1] != "-d":
+        print(f"usage: {script_name} [-d] <branch>")
+        sys.exit()
+    d_flag = True
+    branch_name = sys.argv[2]
+
+if len(sys.argv[1:]) == 1:
+    branch_name = sys.argv[1]
+
+# Check if any commits have been made
+all_commits_dir = f"{git_dir}/commits"
+if not os.path.isdir(all_commits_dir) or not os.listdir(all_commits_dir):
+    print(f"{script_name}: error: this command can not be run until after the first commit", file=sys.stderr)
+    sys.exit(1)
+
+if len(sys.argv[1:]) == 0:
+    for branch in sorted(os.listdir(f"{git_dir}/branches")):
+        print(branch)
+    sys.exit()
+
+# Get current branch
+current_branch = ""
+config_dict = {}
+with open(f"{git_dir}/config") as f:
+    data = f.read()
+    config_dict = json.loads(data)
+    current_branch = config_dict["curr_branch"]
+
+# Get index dir
+index_dir = f"{git_dir}/index"
+
+# Get branch head commit number
+branch_dir = f"{git_dir}/branches/{current_branch}"
+branch_head_num = ""
+with open(f"{branch_dir}/HEAD.txt") as f:
+    branch_head_num = f.read().strip()
+
+# Get branch head commit directory
+all_commits_dir = f"{git_dir}/commits"
+os.makedirs(all_commits_dir, exist_ok=True)
+branch_commit_dir = f"{all_commits_dir}/commit-{branch_head_num}"
+
+
+# Check branch exists if -d flag is true
+if d_flag:
+    if branch_name == "trunk":
+        print(f"{script_name}: error: can not delete branch '{branch_name}': default branch", file=sys.stderr)
+        sys.exit(1)
+    elif branch_name == current_branch:
+        print(f"{script_name}: error: can not delete branch '{branch_name}': current branch", file=sys.stderr)
+        sys.exit(1)
+    elif branch_name not in os.listdir(f"{git_dir}/branches"):
+        print(f"{script_name}: error: branch '{branch_name}' doesn't exist", file=sys.stderr)
+        sys.exit(1)
+    else: # Valid branch
+        # Check for unmerged changes in branch_name
+        curr_branch_head_num = branch_head_num
+        branch_to_delete_dir = f"{git_dir}/branches/{branch_name}"
+        branch_to_delete_head_num = ""
+        with open(f"{branch_to_delete_dir}/HEAD.txt") as f:
+            branch_to_delete_head_num = f.read().strip()
+        
+        # Compare head commit numbers
+        if int(branch_to_delete_head_num) > int(curr_branch_head_num):
+            print(f"{script_name}: error: branch '{branch_name}' has unmerged changes", file=sys.stderr)
+            sys.exit(1)
+        del config_dict["branches"][branch_name]
+        with open(f"{git_dir}/config", "w") as f:
+            f.write(json.dumps(config_dict))
+        shutil.rmtree(f"{git_dir}/branches/{branch_name}")
+        print(f"Deleted branch '{branch_name}'")
+        sys.exit()
+
+# No d flag
+# Check branch exists already
+if branch_name in os.listdir(f"{git_dir}/branches"):
+    print(f"{script_name}: error: branch '{branch_name}' already exists", file=sys.stderr)
+    sys.exit(1)
+
+new_branch = branch_name
+
+# Add new branch to config
+config_dict["branches"][new_branch] = int(branch_head_num)
+with open(f"{git_dir}/config", "w") as f:
+    f.write(json.dumps(config_dict))
+
+# Copy commit history and head of current branch to new branch
+new_branch_dir = f"{git_dir}/branches/{new_branch}"
+os.makedirs(new_branch_dir)
+
+curr_branch_commits_file = f"{git_dir}/branches/{current_branch}/COMMITS.txt"
+curr_branch_head_file = f"{git_dir}/branches/{current_branch}/HEAD.txt"
+shutil.copy(curr_branch_commits_file, new_branch_dir)
+shutil.copy(curr_branch_head_file, new_branch_dir)
+
+
